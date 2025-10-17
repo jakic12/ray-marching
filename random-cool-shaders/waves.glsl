@@ -3,53 +3,18 @@
 precision highp float;
 uniform vec2 iResolution; // Width & height of the shader
 uniform float iTime; // Time elapsed
- 
+
 // Constants
 #define PI 3.1415925359
 #define TWO_PI 6.2831852
-#define MAX_STEPS 10000 // Mar Raymarching steps
-#define MAX_DIST 50000. // Max Raymarching distance
-#define VIEW_DIST 1.
-#define SURF_DIST .00000001 // Surface Distance
-#define D_EPS 0.000001
-#define VIEW_STEEP .001
-#define ITERS 100
+#define MAX_STEPS 10000 // Max Raymarching steps
+#define MAX_DIST 5000. // Max Raymarching distance
+#define VIEW_DIST 5000.
+#define SURF_DIST .001 // Surface Distance
+#define D_EPS 0.1
+#define VIEW_STEEP 1.
 
 out vec4 fragColor;
-
-vec2 MandleBulbDist(vec3 position, float power) {
-    vec3 z = position;
-    float dr = 1.0;
-    float r = 0.0;
-    int iterations = 0;
-
-    for (int i = 0; i < ITERS; i++) {
-        iterations = i;
-        r = length(z);
-
-        if (r > 2.0) {
-            break;
-        }
-
-        // convert to polar coordinates
-        float theta = acos(z.z / r);
-        float phi = atan(z.y, z.x);
-        dr = pow(r, power - 1.0) * power * dr + 1.0;
-
-        // scale and rotate the point
-        float zr = pow(r, power);
-        theta *= power;
-        phi *= power;
-
-        // convert back to cartesian coordinates
-        z = zr * vec3(sin(theta) * cos(phi), sin(theta) * sin(phi), cos(theta));
-        z += position;
-    }
-
-    float dst = 0.5 * log(r) * r / dr;
-    return vec2(float(iterations), dst);
-}
-
  
 vec2 GetDist(vec3 p) 
 {
@@ -57,10 +22,10 @@ vec2 GetDist(vec3 p)
     float sphereDist = length(p-s.xyz) - s.w;
 	float factor = p.x*p.y/10.;
     float planeDist  = p.y - factor*factor+sin(p.x + iTime)*sin(p.z)+2.;
-    return MandleBulbDist(p - vec3(0.08,3,1.1), sin(iTime/20)*20);
+    return vec2(0, min(sphereDist, planeDist));
 }
  
-vec3 RayMarch(vec3 ro, vec3 rd) 
+vec3 RayMarch(vec3 ro, vec3 rd, float max_dist) 
 {
  	float dO = 0.; //Distane Origin
     float d1 = 0.;
@@ -71,7 +36,7 @@ vec3 RayMarch(vec3 ro, vec3 rd)
     	float ds = returnData.y; // ds is Distance Scene
         d1 += returnData.x;
     	dO += ds;
-    	if(dO > MAX_DIST || ds < SURF_DIST) {
+    	if(dO > max_dist || ds < SURF_DIST) {
             i_max = i;
         	break;   
         }
@@ -98,24 +63,61 @@ float GetLight(vec3 p)
     vec3 n = GetNormal(p); // Normal Vector
    
     float dif = dot(n,l); // Diffuse light
-    dif = clamp(dif,0.,1.); // Clamp so it doesnt go below 0
+    dif = clamp(dif,0.,2.); // Clamp so it doesnt go below 0
+
+    // dist to light
+    float dist = length(lightPos - p);
    
     // Shadows
-    float d = RayMarch(p+n*SURF_DIST*2., l).x; 
+    float d = RayMarch(p+n*SURF_DIST, l, dist).x; 
      
-    if(d<length(lightPos-p)) dif *= .1;
+    if(d >= dist) dif *= .1;
  
     return dif;
+}
+
+mat3 rotateX(float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    return mat3(
+        1.0, 0.0, 0.0,
+        0.0,   c,  -s,
+        0.0,   s,   c
+    );
+}
+
+// Rotate around Y-axis (Yaw)
+mat3 rotateY(float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    return mat3(
+          c, 0.0,   s,
+        0.0, 1.0, 0.0,
+         -s, 0.0,   c
+    );
+}
+
+// Rotate around Z-axis (Roll)
+mat3 rotateZ(float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    return mat3(
+          c,  -s, 0.0,
+          s,   c, 0.0,
+        0.0, 0.0, 1.0
+    );
 }
  
 void main()
 {
-    vec2 uv = (gl_FragCoord.xy-.5*iResolution.xy)/iResolution.y;
+    vec2 uv = ((gl_FragCoord.xy + iOffset)-.5*iResolution.xy)/iResolution.y;
      
     vec3 ro = vec3(0,3,0); // Ray Origin/Camera
     vec3 rd = normalize(vec3(uv.x,uv.y,0.6)); // Ray Direction
+    mat3 R = rotateZ(-1);
+    rd = R * rd;
    
-    vec3 rayResult = RayMarch(ro,rd); // Distancex
+    vec3 rayResult = RayMarch(ro,rd, MAX_DIST); // Distancex
     float d = rayResult.x;
     float rayCount = rayResult.y;
     float d1 = rayResult.z;
@@ -128,10 +130,11 @@ void main()
     d*= .2;
     vec3 glow_color = vec3(234, 34, 100);
     vec3 diffuse_color = vec3(13, 17, 100)/10;
-    vec3 color = vec3(dif * (VIEW_DIST/(d+(1./VIEW_STEEP)*VIEW_DIST))) * diffuse_color * d1 + rayCount/10000.*glow_color;
+    vec3 color = dif * diffuse_color + rayCount/10000.*glow_color;
     //color += GetNormal(p);
     //float color = GetLight(p);
  
     // Set the output color
     fragColor = vec4(color,1.0);
+    gl_FragDepth = d/MAX_DIST;
 }

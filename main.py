@@ -1,3 +1,4 @@
+import math
 import time
 import os
 import moderngl
@@ -61,7 +62,8 @@ def prepare_rendering_context(width, height, frag_shader_source):
 
     prog["iResolution"].value = (width, height)
     prog["iTime"].value = 0.0
-    prog["iOffset"].value = (0.0, 0.0)
+    if "iOffset" in prog:
+        prog["iOffset"].value = (0.0, 0.0)
 
     return ctx, prog, vao, fbo, color_tex, depth_tex
 
@@ -95,7 +97,8 @@ def render_large_image(
 
             # Update uniforms
             prog["iResolution"].value = (total_width, total_height)
-            prog["iOffset"].value = (x * tile_size, y * tile_size)
+            if "iOffset" in prog:
+                prog["iOffset"].value = (x * tile_size, y * tile_size)
             # Add other uniforms as needed (e.g., camera, time, etc.)
 
             # Draw tile
@@ -140,8 +143,8 @@ if __name__ == "__main__":
         TILE_HEIGHT, TILE_HEIGHT, shader_source
     )
 
-    prog["iTime"].value = 117.0
-    anim_speed = 0.01
+    prog["iTime"].value = 0  # 68.2  # 117.0
+    anim_speed = 0.005
 
     # cv2.startWindowThread()
     # cv2.namedWindow("preview")

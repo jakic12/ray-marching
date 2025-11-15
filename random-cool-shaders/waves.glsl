@@ -2,6 +2,7 @@
 
 precision highp float;
 uniform vec2 iResolution; // Width & height of the shader
+uniform vec2 iOffset;
 uniform float iTime; // Time elapsed
 
 // Constants
@@ -110,7 +111,7 @@ mat3 rotateZ(float angle) {
  
 void main()
 {
-    vec2 uv = ((gl_FragCoord.xy + iOffset)-.5*iResolution.xy)/iResolution.y;
+    vec2 uv = (gl_FragCoord.xy-.5*iResolution.xy)/iResolution.y;
      
     vec3 ro = vec3(0,3,0); // Ray Origin/Camera
     vec3 rd = normalize(vec3(uv.x,uv.y,0.6)); // Ray Direction
